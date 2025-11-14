@@ -1,0 +1,100 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Admin • Student Details</title>
+  <script async crossorigin src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/dist/clerk.browser.js"></script>
+  <style>
+    body{font-family:system-ui,arial;margin:0;background:#0f172a;color:#e2e8f0}
+    header{display:flex;justify-content:space-between;align-items:center;padding:16px;background:#111827}
+    .container{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .card{background:#111827;padding:16px;border-radius:12px}
+    .muted{color:#94a3b8;font-size:12px}
+    .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+    .bar{height:12px;background:#0b1220;border-radius:999px;overflow:hidden}
+    .fill{height:100%;background:#2563eb}
+    .badge{font-size:12px;background:#0b1220;border:1px solid #334155;color:#cbd5e1;padding:2px 6px;border-radius:999px}
+    .topic{display:flex;gap:8px;align-items:center;margin:4px 0}
+    .ok{color:#22c55e}
+    .pending{color:#ef4444}
+    .button{background:#334155;color:#e2e8f0;text-decoration:none;padding:6px 10px;border-radius:8px;border:none;cursor:pointer}
+    textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:#0b1220;color:#e5e7eb}
+  </style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <a class="button" href="/admin/students">← Back to Dashboard</a>
+    <div style="margin-left:8px">Student Details</div>
+  </div>
+  <div id="user"></div>
+</header>
+<div class="container">
+  <div class="card">
+    <div class="row">
+      <div>
+        <div id="student_name" style="font-size:18px;font-weight:600">Student</div>
+        <div id="student_email" class="muted"></div>
+      </div>
+      <div class="badge" id="enroll_count">0 Enrolled Courses</div>
+    </div>
+    <div id="courses"></div>
+  </div>
+  <div class="card">
+    <h3>Daily Study Updates</h3>
+    <div id="updates"></div>
+    <div style="margin-top:12px;border-top:1px solid #334155;padding-top:12px">
+      <div class="muted">Admin Verification</div>
+      <textarea id="verifyText" placeholder="Paste a student's daily update to analyze"></textarea>
+      <button class="button" onclick="verifyUpdate()">Analyze with Gemini</button>
+      <pre id="verifyOut"></pre>
+    </div>
+  </div>
+</div>
+<script>
+const userId = '{{ user_id }}';
+let token=null;
+async function auth(){ await Clerk.load({publishableKey:'{{ clerk_pk }}'}); token = await Clerk.session.getToken(); }
+async function api(path, method='GET', body=null){
+  const res = await fetch('/api/proxy/'+path, {method, headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: body?JSON.stringify(body):null});
+  if(!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+function courseCard(c){
+  const pct = Math.round(c.progress);
+  const topics = c.topics.map(t=>`<div class='topic'><span class='${t.covered?'ok':'pending'}'>${t.covered?'✓':'○'}</span> ${t.title}</div>`).join('');
+  return `<div style='margin:12px 0;padding:12px;border:1px solid #334155;border-radius:12px'>
+    <div style='font-weight:600'>${c.title}</div>
+    <div class='muted'>${c.description||''}</div>
+    <div class='row' style='margin:8px 0'><div>${pct}% Complete</div><div class='muted'>${c.covered}/${c.total} topics</div></div>
+    <div class='bar'><div class='fill' style='width:${pct}%'></div></div>
+    <div style='margin-top:8px'>${topics}</div>
+  </div>`
+}
+function updateCard(u){
+  const date = new Date(u.created_at).toLocaleDateString();
+  return `<div style='margin:12px 0;padding:12px;border:1px solid #334155;border-radius:12px'>
+    <div class='row'><div style='font-weight:600'>${u.course_title}</div><span class='badge'>Verified</span></div>
+    <div class='muted'>${date}</div>
+    <div style='margin-top:8px;white-space:pre-wrap'>${u.text}</div>
+  </div>`
+}
+async function verifyUpdate(){
+  const text = document.getElementById('verifyText').value;
+  const res = await api('admin/verify-update/', 'POST', {text});
+  document.getElementById('verifyOut').innerText = res.analysis;
+}
+async function load(){
+  await auth();
+  const d = await api('admin/student/'+userId+'/');
+  document.getElementById('student_name').innerText = d.profile.user_id;
+  document.getElementById('student_email').innerText = d.profile.email || '';
+  document.getElementById('enroll_count').innerText = d.profile.enroll_count + ' Enrolled Courses';
+  document.getElementById('courses').innerHTML = d.courses.map(courseCard).join('');
+  document.getElementById('updates').innerHTML = d.updates.map(updateCard).join('');
+}
+load();
+</script>
+</body>
+</html>

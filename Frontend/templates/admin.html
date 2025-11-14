@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Admin Dashboard</title>
+  <script async crossorigin src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/dist/clerk.browser.js"></script>
+  <style>
+    body{font-family:system-ui,arial;margin:0;background:#0f172a;color:#e2e8f0}
+    header{display:flex;justify-content:space-between;align-items:center;padding:16px;background:#111827}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+    .card{background:#111827;padding:16px;border-radius:12px}
+    button{background:#16a34a;color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+    input,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:#0b1220;color:#e5e7eb}
+    .row{display:flex;gap:8px;align-items:center}
+  </style>
+</head>
+<body>
+  <header>
+    <div>RAG Tracker - Admin</div>
+    <div id="user"></div>
+  </header>
+  <div class="grid">
+    <div class="card">
+      <h3>Create Course</h3>
+      <input id="title" placeholder="Title"/>
+      <textarea id="desc" placeholder="Description"></textarea>
+      <textarea id="topics" placeholder='Topics JSON array e.g. [{"title":"Intro","content":"..."}]'></textarea>
+      <button onclick="createCourse()">Create</button>
+    </div>
+    <div class="card">
+      <h3>Courses</h3>
+      <div id="courses"></div>
+    </div>
+    <div class="card">
+      <h3>Enrollments</h3>
+      <div id="enrollments"></div>
+    </div>
+    <div class="card">
+      <h3>Verify Student Update</h3>
+      <textarea id="verifyText" placeholder="Paste a student's daily update to analyze"></textarea>
+      <button onclick="verifyUpdate()">Analyze with Gemini</button>
+      <pre id="verifyOut"></pre>
+    </div>
+  </div>
+<script>
+let token=null;
+async function auth(){ await Clerk.load({publishableKey:'{{ clerk_pk }}'}); token = await Clerk.session.getToken(); }
+async function api(path, method='GET', body=null){
+  const res = await fetch('/api/proxy/'+path, {method, headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: body?JSON.stringify(body):null});
+  if(!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+async function load(){
+  await auth();
+  const list = await api('courses/');
+  document.getElementById('courses').innerHTML = list.map(c=>`<div class='row'><div style='flex:1'>${c.title}</div><button onclick="delc('${c.id}')">Delete</button></div>`).join('');
+  const ens = await api('admin/enrollments/');
+  document.getElementById('enrollments').innerHTML = ens.map(e=>`<div>${e.user_id} → ${e.course.title} (${e.covered_topics.length} topics)</div>`).join('');
+}
+async function createCourse(){
+  const title=document.getElementById('title').value;
+  const description=document.getElementById('desc').value;
+  const topics=JSON.parse(document.getElementById('topics').value||'[]');
+  await api('courses/create/', 'POST', {title, description, topics});
+  await load();
+}
+async function delc(id){ await api('courses/'+id+'/delete/', 'DELETE'); await load(); }
+async function verifyUpdate(){
+  const text = document.getElementById('verifyText').value;
+  const res = await api('admin/verify-update/', 'POST', {text});
+  document.getElementById('verifyOut').innerText = res.analysis;
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Admin • Student Monitoring</title>
+  <script async crossorigin src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/dist/clerk.browser.js"></script>
+  <style>
+    body{font-family:system-ui,arial;margin:0;background:#0f172a;color:#e2e8f0}
+    header{display:flex;justify-content:space-between;align-items:center;padding:16px;background:#111827}
+    .container{padding:16px}
+    .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+    .card{background:#111827;padding:16px;border-radius:12px}
+    .muted{color:#94a3b8;font-size:12px}
+    .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+    .bar{height:10px;background:#0b1220;border-radius:999px;overflow:hidden}
+    .fill{height:100%;background:#2563eb}
+    a.button{background:#334155;color:#e2e8f0;text-decoration:none;padding:6px 10px;border-radius:8px}
+    .tabs{display:flex;gap:8px;margin:12px 0}
+    .tab{background:#0b1220;padding:6px 10px;border-radius:8px}
+    .active{background:#1f2937}
+  </style>
+</head>
+<body>
+<header>
+  <div>Admin Dashboard</div>
+  <nav class="row">
+    <a class="button" href="/admin">Course Management</a>
+    <a class="button" href="/admin/students">Student Monitoring</a>
+  </nav>
+</header>
+<div class="container">
+  <div class="grid">
+    <div class="card"><div class="muted">Total Courses</div><div id="m_courses" style="font-size:22px">-</div></div>
+    <div class="card"><div class="muted">Active Students</div><div id="m_students" style="font-size:22px">-</div></div>
+    <div class="card"><div class="muted">Total Enrollments</div><div id="m_enroll" style="font-size:22px">-</div></div>
+    <div class="card"><div class="muted">Avg. Completion</div><div id="m_avg" style="font-size:22px">-</div></div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>Student Progress Monitoring</h3>
+    <div id="students"></div>
+  </div>
+</div>
+<script>
+let token=null;
+async function auth(){ await Clerk.load({publishableKey:'{{ clerk_pk }}'}); token = await Clerk.session.getToken(); }
+async function api(path, method='GET', body=null){
+  const res = await fetch('/api/proxy/'+path, {method, headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: body?JSON.stringify(body):null});
+  if(!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+function studentCard(s){
+  const courses = s.courses.map(c=>{
+    const pct = Math.round(c.progress);
+    return `<div style='margin:8px 0'>
+      <div class='row'><div>${c.course_title}</div><div class='muted'>${c.covered}/${c.total} topics</div></div>
+      <div class='bar'><div class='fill' style='width:${pct}%'></div></div>
+    </div>`
+  }).join('');
+  return `<div class='card' style='margin:12px 0'>
+    <div class='row'><div><strong>${s.email||s.user_id}</strong><div class='muted'>${s.enroll_count} Enrolled Courses • ${Math.round(s.avg_progress)}% Avg. Progress</div></div>
+      <a class='button' href='/admin/student/${s.user_id}'>View Details</a>
+    </div>
+    ${courses}
+  </div>`
+}
+async function load(){
+  await auth();
+  const data = await api('admin/students/');
+  document.getElementById('m_courses').innerText = data.metrics.total_courses;
+  document.getElementById('m_students').innerText = data.metrics.active_students;
+  document.getElementById('m_enroll').innerText = data.metrics.total_enrollments;
+  document.getElementById('m_avg').innerText = Math.round(data.metrics.avg_completion)+'%';
+  document.getElementById('students').innerHTML = data.students.map(studentCard).join('');
+}
+load();
+</script>
+</body>
+</html>
